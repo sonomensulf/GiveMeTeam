@@ -39,6 +39,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AnnouncementService>();
 builder.Services.AddScoped<ApplicationService>();
+builder.Services.AddScoped<MessageService>();
 
 var app = builder.Build();
 
@@ -60,5 +61,6 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAnnouncementEndpoints();
 app.MapApplicationEndpoints();
+app.MapMessageEndpoints();
 
 app.Run();

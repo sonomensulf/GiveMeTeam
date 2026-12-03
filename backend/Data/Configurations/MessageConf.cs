@@ -42,7 +42,8 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasForeignKey(m => m.SenderId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(m => new { m.AnnouncementId, m.CreatedAt })
-            .HasDatabaseName("ix_messages_announcement_created");
+        // Индекс для курсорной выдачи чата (before_id / after_id)
+        builder.HasIndex(m => new { m.AnnouncementId, m.Id })
+            .HasDatabaseName("ix_messages_announcement_id_id");
     }
 }

@@ -477,8 +477,8 @@ namespace Data.Migrations
                     b.HasIndex("SenderId")
                         .HasDatabaseName("ix_messages_sender_id");
 
-                    b.HasIndex("AnnouncementId", "CreatedAt")
-                        .HasDatabaseName("ix_messages_announcement_created");
+                    b.HasIndex("AnnouncementId", "Id")
+                        .HasDatabaseName("ix_messages_announcement_id_id");
 
                     b.ToTable("messages", null, t =>
                         {

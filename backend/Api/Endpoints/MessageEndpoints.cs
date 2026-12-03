@@ -1,0 +1,43 @@
+using static ApiHelpers;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+
+public static class MessageEndpoints
+{
+    public static void MapMessageEndpoints(this WebApplication app)
+    {
+        app.MapGet("/announcements/{id:long}/messages", ListMessages).RequireAuthorization();
+    }
+
+    private static async Task<IResult> ListMessages(
+        long id,
+        ClaimsPrincipal principal,
+        MessageService service,
+        CancellationToken ct,
+        [FromQuery(Name = "before_id")] long? beforeId = null,
+        [FromQuery(Name = "after_id")] long? afterId = null,
+        [FromQuery(Name = "limit")] int? limit = null)
+    {
+        // id пользователя берём из cookie-сессии
+        if (CurrentUserId(principal) is not long userId) return Unauthorized();
+
+        var filter = new MessageListFilter(beforeId, afterId, limit);
+
+        var result = await service.ListAsync(id, userId, filter, ct);
+        return Results.Ok(result);
+    }
+}
+
+public record MessageListFilter(long? BeforeId, long? AfterId, int? Limit);
+
+public record MessageSender(long Id, string Nickname);
+
+public record MessageItem(
+    long Id,
+    MessageSender Sender,
+    string Body,
+    DateTimeOffset CreatedAt);
+
+public record MessageListResponse(
+    IReadOnlyList<MessageItem> Items,
+    bool HasMore);
