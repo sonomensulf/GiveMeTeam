@@ -10,6 +10,10 @@ public abstract class ApiException(int statusCode, string code, string message)
 public class ValidationException(string code, string message)
     : ApiException(StatusCodes.Status400BadRequest, code, message);
 
+// 401: не авторизован или неверные учётные данные
+public class UnauthorizedException(string code, string message)
+    : ApiException(StatusCodes.Status401Unauthorized, code, message);
+
 // 409: данные корректны, но нарушено бизнес-правило
 public class ConflictException(string code, string message)
     : ApiException(StatusCodes.Status409Conflict, code, message);
