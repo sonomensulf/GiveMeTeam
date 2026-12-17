@@ -7,6 +7,7 @@ public static class MessageEndpoints
     public static void MapMessageEndpoints(this WebApplication app)
     {
         app.MapGet("/announcements/{id:long}/messages", ListMessages).RequireAuthorization();
+        app.MapPost("/announcements/{id:long}/messages", SendMessage).RequireAuthorization();
     }
 
     private static async Task<IResult> ListMessages(
@@ -26,6 +27,20 @@ public static class MessageEndpoints
         var result = await service.ListAsync(id, userId, filter, ct);
         return Results.Ok(result);
     }
+
+    private static async Task<IResult> SendMessage(
+        long id,
+        CreateMessageRequest request,
+        ClaimsPrincipal principal,
+        MessageService service,
+        CancellationToken ct)
+    {
+        // id отправителя берём из cookie-сессии, а не из тела запроса
+        if (CurrentUserId(principal) is not long userId) return Unauthorized();
+
+        var result = await service.SendAsync(id, userId, request, ct);
+        return Results.Created($"/announcements/{id}/messages", result);
+    }
 }
 
 public record MessageListFilter(long? BeforeId, long? AfterId, int? Limit);
@@ -41,3 +56,5 @@ public record MessageItem(
 public record MessageListResponse(
     IReadOnlyList<MessageItem> Items,
     bool HasMore);
+
+public record CreateMessageRequest(string? Body);

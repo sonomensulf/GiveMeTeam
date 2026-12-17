@@ -1,10 +1,12 @@
 using GiveMeTeam.Data;
+using GiveMeTeam.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 public class MessageService(AppDbContext db)
 {
     private const int DefaultLimit = 20;
     private const int MaxLimit = 100;
+    private const int MaxBodyLength = 2000;
 
     public async Task<MessageListResponse> ListAsync(
         long announcementId, long currentUserId, MessageListFilter f, CancellationToken ct)
@@ -86,5 +88,64 @@ public class MessageService(AppDbContext db)
             items.Reverse();
 
         return new MessageListResponse(items, hasMore);
+    }
+
+    public async Task<MessageItem> SendAsync(
+        long announcementId, long currentUserId, CreateMessageRequest r, CancellationToken ct)
+    {
+        // ── 1. Проверка данных без обращения к базе ──
+        if (string.IsNullOrWhiteSpace(r.Body))
+            throw new ValidationException("invalid_body", "Сообщение не может быть пустым");
+        if (r.Body.Length > MaxBodyLength)
+            throw new ValidationException("invalid_body", "Сообщение не длиннее 2000 символов");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // транзакция T9
+        // 1) Блокируем объявление: закрытие, исключение, выход и другие отправки
+        //    в этот чат будут ждать окончания нашей транзакции
+        var a = await db.Announcements
+            .FromSqlInterpolated($"SELECT * FROM announcements WHERE id = {announcementId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        if (a is null)
+            throw new NotFoundException("not_found", "Объявление не найдено");
+
+        // 2) Доступ: автор или участник с заявкой accepted
+        var hasAccess = a.AuthorId == currentUserId
+            || await db.Applications.AnyAsync(x =>
+                x.AnnouncementId == announcementId
+                && x.ApplicantId == currentUserId
+                && x.Status == ApplicationStatus.Accepted, ct);
+        if (!hasAccess)
+            throw new ForbiddenException("forbidden",
+                "Чат доступен только автору объявления и принятым участникам");
+
+        // 3) Чат доступен, только пока объявление активно
+        if (!AnnouncementStatus.IsActive(a.Status))
+            throw new ConflictException("chat_closed", "Чат недоступен: объявление закрыто");
+
+        // 4) Никнейм отправителя нужен для ответа
+        var nickname = await db.Users
+            .Where(u => u.Id == currentUserId)
+            .Select(u => u.Nickname)
+            .SingleAsync(ct);
+
+        // 5) Вставка сообщения (id и created_at заполнит база)
+        var entity = new Message
+        {
+            AnnouncementId = announcementId,
+            SenderId = currentUserId,
+            Body = r.Body.Trim()
+        };
+        db.Messages.Add(entity);
+        await db.SaveChangesAsync(ct);
+
+        await tx.CommitAsync(ct);
+
+        return new MessageItem(
+            entity.Id,
+            new MessageSender(currentUserId, nickname),
+            entity.Body,
+            entity.CreatedAt);
     }
 }
