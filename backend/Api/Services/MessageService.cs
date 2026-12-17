@@ -2,7 +2,7 @@ using GiveMeTeam.Data;
 using GiveMeTeam.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
-public class MessageService(AppDbContext db)
+public class MessageService(AppDbContext db, TimeProvider time)
 {
     private const int DefaultLimit = 20;
     private const int MaxLimit = 100;
@@ -147,5 +147,57 @@ public class MessageService(AppDbContext db)
             new MessageSender(currentUserId, nickname),
             entity.Body,
             entity.CreatedAt);
+    }
+
+    public async Task DeleteAsync(long messageId, long currentUserId, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // транзакция T9
+        // 0) Узнаём объявление сообщения (без блокировки), чтобы заблокировать его первым
+        var announcementId = await db.Messages
+            .AsNoTracking()
+            .Where(m => m.Id == messageId)
+            .Select(m => (long?)m.AnnouncementId)
+            .SingleOrDefaultAsync(ct);
+        if (announcementId is null)
+            throw new NotFoundException("not_found", "Сообщение не найдено");
+
+        // 1) Блокируем объявление
+        var a = await db.Announcements
+            .FromSqlInterpolated($"SELECT * FROM announcements WHERE id = {announcementId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        if (a is null)
+            throw new NotFoundException("not_found", "Сообщение не найдено");
+
+        // 2) Перечитываем сообщение уже под блокировкой
+        var message = await db.Messages.SingleOrDefaultAsync(m => m.Id == messageId, ct);
+        if (message is null)
+            throw new NotFoundException("not_found", "Сообщение не найдено");
+
+        // 3) Права: автор объявления или отправитель, у которого ещё есть доступ к чату
+        var isAuthor = a.AuthorId == currentUserId;
+        var isSenderWithAccess = message.SenderId == currentUserId
+            && await db.Applications.AnyAsync(x =>
+                x.AnnouncementId == a.Id
+                && x.ApplicantId == currentUserId
+                && x.Status == ApplicationStatus.Accepted, ct);
+        if (!isAuthor && !isSenderWithAccess)
+            throw new ForbiddenException("forbidden",
+                "Удалить сообщение может его отправитель или автор объявления");
+
+        // 4) Уже удалённое сообщение считаем несуществующим
+        if (message.DeletedAt is not null)
+            throw new NotFoundException("not_found", "Сообщение не найдено");
+
+        // 5) Чат доступен, только пока объявление активно
+        if (!AnnouncementStatus.IsActive(a.Status))
+            throw new ConflictException("chat_closed", "Чат недоступен: объявление закрыто");
+
+        // 6) Мягкое удаление
+        message.DeletedAt = time.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+
+        await tx.CommitAsync(ct);
     }
 }

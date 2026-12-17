@@ -8,6 +8,7 @@ public static class MessageEndpoints
     {
         app.MapGet("/announcements/{id:long}/messages", ListMessages).RequireAuthorization();
         app.MapPost("/announcements/{id:long}/messages", SendMessage).RequireAuthorization();
+        app.MapDelete("/messages/{id:long}", DeleteMessage).RequireAuthorization();
     }
 
     private static async Task<IResult> ListMessages(
@@ -40,6 +41,18 @@ public static class MessageEndpoints
 
         var result = await service.SendAsync(id, userId, request, ct);
         return Results.Created($"/announcements/{id}/messages", result);
+    }
+
+    private static async Task<IResult> DeleteMessage(
+        long id,
+        ClaimsPrincipal principal,
+        MessageService service,
+        CancellationToken ct)
+    {
+        if (CurrentUserId(principal) is not long userId) return Unauthorized();
+
+        await service.DeleteAsync(id, userId, ct);
+        return Results.NoContent();
     }
 }
 
