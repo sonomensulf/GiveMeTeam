@@ -6,14 +6,45 @@ public static class AnnouncementEndpoints
 {
     public static void MapAnnouncementEndpoints(this WebApplication app)
     {
-        app.MapGet("/announcements", ListAnnouncements); 
-        app.MapPost("/announcements", CreateAnnouncement).RequireAuthorization();
-        app.MapGet("/announcements/{id:long}", GetAnnouncement);
-        app.MapGet("/me/announcements", ListMyAnnouncements).RequireAuthorization();
-        app.MapPatch("/announcements/{id:long}", UpdateAnnouncement).RequireAuthorization();
-        app.MapPost("/announcements/{id:long}/activate", ActivateAnnouncement).RequireAuthorization();
-        app.MapPost("/announcements/{id:long}/close", CloseAnnouncement).RequireAuthorization();
-        app.MapDelete("/announcements/{id:long}", DeleteAnnouncement).RequireAuthorization();
+        app.MapGet("/announcements", ListAnnouncements)
+        .WithTags("Announcements")
+        .WithSummary("Список активных объявлений")
+        .WithDescription("Возвращает объявления со статусом open и full с фильтрацией и пагинацией. Новые первыми.");
+
+        app.MapPost("/announcements", CreateAnnouncement).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Создание объявления")
+            .WithDescription("Создаёт объявление с заданными условиями набора.");
+
+        app.MapGet("/announcements/{id:long}", GetAnnouncement)
+            .WithTags("Announcements")
+            .WithSummary("Просмотр объявления и состава игровой группы")
+            .WithDescription("Возвращает подробности объявления, автора и участников.");
+
+        app.MapGet("/me/announcements", ListMyAnnouncements).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Просмотр собственных объявлений")
+            .WithDescription("Возвращает объявления пользователя во всех статусах.");
+
+        app.MapPatch("/announcements/{id:long}", UpdateAnnouncement).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Редактирование собственного объявления")
+            .WithDescription("Изменяет поля объявления с учётом бизнес-ограничений.");
+
+        app.MapPost("/announcements/{id:long}/activate", ActivateAnnouncement).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Активация закрытого объявления")
+            .WithDescription("Возобновляет набор игроков по закрытому объявлению.");
+
+        app.MapPost("/announcements/{id:long}/close", CloseAnnouncement).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Закрытие собственного объявления")
+            .WithDescription("Закрывает набор, отзывает заявки и очищает чат.");
+
+        app.MapDelete("/announcements/{id:long}", DeleteAnnouncement).RequireAuthorization()
+            .WithTags("Announcements")
+            .WithSummary("Удаление закрытого объявления")
+            .WithDescription("Удаляет объявление вместе с заявками и сообщениями.");
     }
 
     private static async Task<IResult> ListAnnouncements(

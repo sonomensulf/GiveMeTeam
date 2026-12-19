@@ -6,9 +6,23 @@ public static class MessageEndpoints
 {
     public static void MapMessageEndpoints(this WebApplication app)
     {
-        app.MapGet("/announcements/{id:long}/messages", ListMessages).RequireAuthorization();
-        app.MapPost("/announcements/{id:long}/messages", SendMessage).RequireAuthorization();
-        app.MapDelete("/messages/{id:long}", DeleteMessage).RequireAuthorization();
+        app.MapGet("/announcements/{id:long}/messages", ListMessages)
+            .RequireAuthorization()
+            .WithTags("Messages")
+            .WithSummary("Получение сообщений чата")
+            .WithDescription("Возвращает сообщения чата с поддержкой курсорной пагинации.");
+
+        app.MapPost("/announcements/{id:long}/messages", SendMessage)
+            .RequireAuthorization()
+            .WithTags("Messages")
+            .WithSummary("Отправка сообщения в чат")
+            .WithDescription("Отправляет сообщение автору объявления и принятым участникам.");
+
+        app.MapDelete("/messages/{id:long}", DeleteMessage)
+            .RequireAuthorization()
+            .WithTags("Messages")
+            .WithSummary("Удаление сообщения из чата")
+            .WithDescription("Удаляет сообщение отправителя или автора объявления (если удаляет сам автор).");
     }
 
     private static async Task<IResult> ListMessages(

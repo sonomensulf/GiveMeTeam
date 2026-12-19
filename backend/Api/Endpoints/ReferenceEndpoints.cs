@@ -14,7 +14,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(languages);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник языков");
 
         app.MapGet("/countries", async (AppDbContext db) =>
         {
@@ -25,7 +27,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(countries);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник стран");
 
         app.MapGet("/games", async (AppDbContext db) =>
         {
@@ -36,7 +40,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(games);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник игр");
 
         app.MapGet("/games/{id:long}/modes", async (long id, AppDbContext db) =>
         {
@@ -57,7 +63,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(modes);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник игровых режимов");
 
         app.MapGet("/experience-levels", async (AppDbContext db) =>
         {
@@ -68,7 +76,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(levels);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник уровней опыта");
 
         app.MapGet("/age-categories", async (AppDbContext db) =>
         {
@@ -79,7 +89,9 @@ public static class ReferenceEndpoints
                 .ToListAsync();
 
             return Results.Ok(categories);
-        });
+        })
+        .WithTags("References")
+        .WithSummary("Справочник возрастных категорий");
     }
 }
 

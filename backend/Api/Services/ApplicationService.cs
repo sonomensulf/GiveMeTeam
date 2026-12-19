@@ -145,7 +145,7 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
         return rows;
     }
 
-    public async Task<IReadOnlyList<IncomingApplicationItem>> ListIncomingAsync(
+    public async Task<IReadOnlyList<IncomingApplicationItem>> ListAllAsync(
         long authorId, CancellationToken ct)
     {
         // ── Заявки на объявления этого автора, в любых статусах, новые первыми ──
@@ -186,7 +186,7 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
                 r.AnnouncementStatus))).ToList();
     }
 
-    public async Task<IReadOnlyList<IncomingApplicationItem>> ListForAnnouncementAsync(
+    public async Task<IReadOnlyList<IncomingApplicationItem>> ListOneAnnouncementAsync(
         long announcementId, long currentUserId, CancellationToken ct)
     {
         // ── 1. Объявление существует? Берём только id автора ──

@@ -6,9 +6,20 @@ public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this WebApplication app)
     {
-        app.MapPost("/auth/register", Register);
-        app.MapPost("/auth/login", Login);
-        app.MapPost("/auth/logout", (Delegate)Logout).RequireAuthorization();
+        app.MapPost("/auth/register", Register)
+            .WithTags("Authentication")
+            .WithSummary("Регистрация нового пользователя")
+            .WithDescription("Создаёт аккаунт с никнеймом, почтой, датой рождения и паролем.");
+
+        app.MapPost("/auth/login", Login)
+            .WithTags("Authentication")
+            .WithSummary("Вход в аккаунт пользователя")
+            .WithDescription("Проверяет учётные данные и создаёт cookie-сессию.");
+
+        app.MapPost("/auth/logout", (Delegate)Logout).RequireAuthorization()
+            .WithTags("Authentication")
+            .WithSummary("Выход из аккаунта пользователя")
+            .WithDescription("Завершает текущую авторизованную cookie-сессию.");
     }
 
     private static async Task<IResult> Register(

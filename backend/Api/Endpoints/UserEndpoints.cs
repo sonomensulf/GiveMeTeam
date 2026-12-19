@@ -5,10 +5,28 @@ public static class UserEndpoints
 {
     public static void MapUserEndpoints(this WebApplication app)
     {
-        app.MapGet("/me", GetMe).RequireAuthorization();
-        app.MapPatch("/me", UpdateMe).RequireAuthorization();
-        app.MapPatch("/me/password", ChangePassword).RequireAuthorization();
-        app.MapGet("/users/{id:long}", GetPublicProfile);
+        app.MapGet("/me", GetMe)
+            .RequireAuthorization()
+            .WithTags("Users")
+            .WithSummary("Получение своего профиля")
+            .WithDescription("Возвращает данные текущего пользователя.");
+
+        app.MapPatch("/me", UpdateMe)
+            .RequireAuthorization()
+            .WithTags("Users")
+            .WithSummary("Изменение данных профиля")
+            .WithDescription("Изменяет email и страну текущего пользователя (пароль изменяется отдельно).");
+
+        app.MapPatch("/me/password", ChangePassword)
+            .RequireAuthorization()
+            .WithTags("Users")
+            .WithSummary("Изменение пароля пользователя")
+            .WithDescription("Проверяет текущий пароль и сохраняет новый.");
+
+        app.MapGet("/users/{id:long}", GetPublicProfile)
+            .WithTags("Users")
+            .WithSummary("Получение публичного профиля")
+            .WithDescription("Возвращает никнейм, возраст, страну и активное объявление пользователя.");
     }
 
     private static async Task<IResult> GetMe(
