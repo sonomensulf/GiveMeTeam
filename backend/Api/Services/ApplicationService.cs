@@ -5,7 +5,6 @@ using Npgsql;
 
 public class ApplicationService(AppDbContext db, TimeProvider time)
 {
-    private const int MaxPendingApplications = 5;
     private const string Pending = ApplicationStatus.Pending,
                          Accepted = ApplicationStatus.Accepted,
                          Rejected = ApplicationStatus.Rejected,
@@ -36,16 +35,12 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
                 .SingleOrDefaultAsync(ct);
             if (birthDate == default)
                 throw new ConflictException("user_not_found", "Пользователь не найден");
-
+                
             // 3) Объявление в статусе open
-            if (a.Status != AnnouncementStatus.Open)
-                throw new ConflictException("announcement_not_open",
-                    "Заявки принимаются только в объявления со статусом open");
+            ApplicationRules.EnsureAnnouncementOpen(a.Status);
 
             // 4) Не собственное объявление
-            if (a.AuthorId == applicantId)
-                throw new ConflictException("own_announcement",
-                    "Нельзя подать заявку на собственное объявление");
+            ApplicationRules.EnsureNotOwnAnnouncement(a.AuthorId, applicantId);
 
             // 5) Возраст заявителя против min_age категории
             var minAge = await db.AgeCategories
@@ -53,44 +48,35 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
                 .Select(c => (int)c.MinAge)
                 .SingleAsync(ct);
             var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-            if (AgeCalculator.FullYears(birthDate, today) < minAge)
-                throw new ConflictException("age_restricted",
-                    "Ваш возраст не подходит для выбранной возрастной категории");
+            ApplicationRules.EnsureApplicantAge(birthDate, minAge, today);
 
             // 6) Заявитель не состоит в группе (нет заявки accepted)
-            if (await db.Applications.AnyAsync(x =>
-                    x.ApplicantId == applicantId && x.Status == Accepted, ct))
-                throw new ConflictException("already_in_group",
-                    "Вы состоите в группе и не можете подавать заявки");
+            var hasAccepted = await db.Applications.AnyAsync(x =>
+                x.ApplicantId == applicantId && x.Status == Accepted, ct);
+            ApplicationRules.EnsureApplicantNotInGroup(hasAccepted);
 
             // 7) У заявителя нет собственного активного объявления
-            if (await db.Announcements.AnyAsync(x =>
-                    x.AuthorId == applicantId
-                    && (x.Status == AnnouncementStatus.Open || x.Status == AnnouncementStatus.Full), ct))
-                throw new ConflictException("active_announcement_exists",
-                    "У вас есть активное объявление, вы не можете подавать заявки");
+            var hasActiveAnnouncement = await db.Announcements.AnyAsync(x =>
+                x.AuthorId == applicantId
+                && (x.Status == AnnouncementStatus.Open || x.Status == AnnouncementStatus.Full), ct);
+            ApplicationRules.EnsureApplicantHasNoActiveAnnouncement(hasActiveAnnouncement);
 
-            // 8) Нет заявки rejected на это объявление (повтор запрещён).
-            //    После withdrawn повторная подача разрешена
-            if (await db.Applications.AnyAsync(x =>
-                    x.AnnouncementId == announcementId && x.ApplicantId == applicantId
-                    && x.Status == Rejected, ct))
-                throw new ConflictException("application_rejected",
-                    "Ваша заявка на это объявление была отклонена, повторная подача запрещена");
+            // 8) Нет заявки rejected на это объявление (после withdrawn повторная подача разрешена)
+            var wasRejected = await db.Applications.AnyAsync(x =>
+                x.AnnouncementId == announcementId && x.ApplicantId == applicantId
+                && x.Status == Rejected, ct);
+            ApplicationRules.EnsureNotRejectedBefore(wasRejected);
 
             // 9) Нет активной (pending/accepted) заявки на это объявление
-            if (await db.Applications.AnyAsync(x =>
-                    x.AnnouncementId == announcementId && x.ApplicantId == applicantId
-                    && (x.Status == Pending || x.Status == Accepted), ct))
-                throw new ConflictException("application_exists",
-                    "Вы уже подали заявку на это объявление");
+            var hasActiveApplication = await db.Applications.AnyAsync(x =>
+                x.AnnouncementId == announcementId && x.ApplicantId == applicantId
+                && (x.Status == Pending || x.Status == Accepted), ct);
+            ApplicationRules.EnsureNoActiveApplication(hasActiveApplication);
 
             // 10) Не более 5 заявок pending
             var pending = await db.Applications.CountAsync(x =>
                 x.ApplicantId == applicantId && x.Status == Pending, ct);
-            if (pending >= MaxPendingApplications)
-                throw new ConflictException("pending_limit",
-                    "Нельзя иметь более 5 заявок в ожидании");
+            ApplicationRules.EnsurePendingLimit(pending);
 
             // 11) Вставка заявки
             var entity = new Application
@@ -266,8 +252,8 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
                 throw new NotFoundException("not_found", "Заявка не найдена");
 
             // 2) Только автор объявления
-            if (a.AuthorId != currentUserId)
-                throw new ForbiddenException("forbidden", "Принимать заявки может только автор объявления");
+            ApplicationRules.EnsureIsAuthor(a.AuthorId, currentUserId,
+                "Принимать заявки может только автор объявления");
 
             // 3) Перечитываем заявку уже под блокировкой: за время ожидания
             //    её могли отозвать, отклонить или удалить вместе с объявлением
@@ -279,15 +265,12 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
             ApplicationStatus.EnsureTransition(app.Status, Accepted);
 
             // 5) Объявление должно быть в статусе open
-            if (a.Status != AnnouncementStatus.Open)
-                throw new ConflictException("announcement_not_open",
-                    "Заявки принимаются только в объявлении со статусом open");
+            ApplicationRules.EnsureAnnouncementOpen(a.Status);
 
-            // 6) Есть свободное место (автор + принятые < max_participants)
+            // 6) Есть свободное место
             var participants = await db.Applications
                 .CountAsync(x => x.AnnouncementId == a.Id && x.Status == Accepted, ct) + 1;
-            if (participants >= a.MaxParticipants)
-                throw new ConflictException("group_full", "В группе нет свободных мест");
+            ApplicationRules.EnsureFreeSlot(participants, a.MaxParticipants);
 
             // 7) Блокируем заявителя (порядок: объявление -> пользователь)
             await db.Users
@@ -295,18 +278,16 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
                 .Select(u => u.Id)
                 .SingleAsync(ct);
 
-            // 8) У заявителя нет заявки accepted (он не состоит в другой группе)
-            if (await db.Applications.AnyAsync(x =>
-                    x.ApplicantId == app.ApplicantId && x.Status == Accepted, ct))
-                throw new ConflictException("already_in_group",
-                    "Пользователь уже состоит в другой группе");
+            // 8) У заявителя нет заявки accepted
+            var hasAccepted = await db.Applications.AnyAsync(x =>
+                x.ApplicantId == app.ApplicantId && x.Status == Accepted, ct);
+            ApplicationRules.EnsureCandidateNotInOtherGroup(hasAccepted);
 
             // 9) У заявителя нет собственного активного объявления
-            if (await db.Announcements.AnyAsync(x =>
-                    x.AuthorId == app.ApplicantId
-                    && (x.Status == AnnouncementStatus.Open || x.Status == AnnouncementStatus.Full), ct))
-                throw new ConflictException("active_announcement_exists",
-                    "У пользователя есть активное объявление");
+            var hasActive = await db.Announcements.AnyAsync(x =>
+                x.AuthorId == app.ApplicantId
+                && (x.Status == AnnouncementStatus.Open || x.Status == AnnouncementStatus.Full), ct);
+            ApplicationRules.EnsureCandidateHasNoActiveAnnouncement(hasActive);
 
             // 10) Заявка -> accepted
             app.Status = Accepted;
@@ -365,8 +346,8 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
             throw new NotFoundException("not_found", "Заявка не найдена");
 
         // 2) Только автор объявления
-        if (a.AuthorId != currentUserId)
-            throw new ForbiddenException("forbidden", "Отклонять заявки может только автор объявления");
+        ApplicationRules.EnsureIsAuthor(a.AuthorId, currentUserId,
+            "Отклонять заявки может только автор объявления");
 
         // 3) Перечитываем заявку под блокировкой
         var app = await db.Applications.SingleOrDefaultAsync(x => x.Id == applicationId, ct);
@@ -429,8 +410,8 @@ public class ApplicationService(AppDbContext db, TimeProvider time)
             throw new NotFoundException("not_found", "Заявка не найдена");
 
         // 3) Только заявитель
-        if (app.ApplicantId != currentUserId)
-            throw new ForbiddenException("forbidden", "Отозвать заявку может только заявитель");
+        ApplicationRules.EnsureIsApplicant(app.ApplicantId, currentUserId,
+            "Отозвать заявку может только заявитель");
 
         // 4) Переход pending/accepted -> withdrawn должен быть разрешён таблицей
         ApplicationStatus.EnsureTransition(app.Status, Withdrawn);
