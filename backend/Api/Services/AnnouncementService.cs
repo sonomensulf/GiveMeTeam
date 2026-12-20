@@ -5,7 +5,6 @@ using Npgsql;
 
 public class AnnouncementService(AppDbContext db, TimeProvider time)
 {
-    private const int MaxAnnouncementsPerAuthor = 10;
     private const string Open = AnnouncementStatus.Open,
                      Full = AnnouncementStatus.Full,
                      Closed = AnnouncementStatus.Closed;
@@ -32,8 +31,7 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
 
             // 2) Лимит 10 объявлений в любых статусах
             var total = await db.Announcements.CountAsync(a => a.AuthorId == authorId, ct);
-            if (total >= MaxAnnouncementsPerAuthor)
-                throw new ConflictException("announcement_limit", "Нельзя иметь более 10 объявлений");
+            AnnouncementRules.EnsureAnnouncementLimit(total);
 
             // 3) Возраст автора против min_age категории
             var minAge = await db.AgeCategories
@@ -41,23 +39,19 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
                 .Select(c => (int)c.MinAge)
                 .SingleAsync(ct);
             var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-            if (AgeCalculator.FullYears(birthDate, today) < minAge)
-                throw new ConflictException("age_restricted",
-                    "Ваш возраст не подходит для выбранной возрастной категории");
+            AnnouncementRules.EnsureAuthorAge(birthDate, minAge, today);
 
             // 4) Для активного объявления: нет другого активного и нет заявки accepted
             var isOpen = r.Status == Open;
             if (isOpen)
             {
-                if (await db.Announcements.AnyAsync(a =>
-                        a.AuthorId == authorId && (a.Status == Open || a.Status == Full), ct))
-                    throw new ConflictException("active_announcement_exists",
-                        "У вас уже есть активное объявление");
+                var hasActiveAnnouncement = await db.Announcements.AnyAsync(a =>
+                    a.AuthorId == authorId && (a.Status == Open || a.Status == Full), ct);
+                AnnouncementRules.EnsureNoOtherActiveAnnouncement(hasActiveAnnouncement);
 
-                if (await db.Applications.AnyAsync(a =>
-                        a.ApplicantId == authorId && a.Status == "accepted", ct))
-                    throw new ConflictException("already_in_group",
-                        "Вы состоите в группе и не можете создать активное объявление");
+                var hasAcceptedApplication = await db.Applications.AnyAsync(a =>
+                    a.ApplicantId == authorId && a.Status == "accepted", ct);
+                AnnouncementRules.EnsureAuthorNotInAcceptedGroup(hasAcceptedApplication);
             }
 
             // 5) Вставка объявления вместе с языками
@@ -144,10 +138,9 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
             || newAgeId != a.AgeCategoryId
             || !newLangIds.ToHashSet().SetEquals(currentLangIds);
 
-        if (restrictedChanged
-            && await db.Applications.AnyAsync(x => x.AnnouncementId == id, ct))
-            throw new ConflictException("fields_locked",
-                "Игру, режим, возрастную категорию и языки нельзя менять, если есть заявки");
+        var hasApplications = restrictedChanged
+            && await db.Applications.AnyAsync(x => x.AnnouncementId == id, ct);
+        AnnouncementRules.EnsureFieldsEditable(restrictedChanged, hasApplications);
 
         // 5) Проверки существования справочников (только для изменённых значений)
         if (newGameId != a.GameId
@@ -185,18 +178,14 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
                 .Select(u => u.BirthDate)
                 .SingleAsync(ct);
             var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-            if (AgeCalculator.FullYears(birthDate, today) < minAge)
-                throw new ConflictException("age_restricted",
-                    "Ваш возраст не подходит для выбранной возрастной категории");
+            AnnouncementRules.EnsureAuthorAge(birthDate, minAge.Value, today);
         }
 
         // 7) max_participants не меньше числа участников (автор + accepted)
         var participants = await db.Applications
             .CountAsync(x => x.AnnouncementId == id && x.Status == "accepted", ct) + 1;
         var newMax = r.MaxParticipants ?? a.MaxParticipants;
-        if (newMax < participants)
-            throw new ConflictException("max_participants_too_small",
-                "Размер группы не может быть меньше текущего числа участников");
+        AnnouncementRules.EnsureMaxParticipants(participants, newMax);
 
         // 8) Применяем изменения
         a.GameId = newGameId;
@@ -537,10 +526,9 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
                     "У вас уже есть активное объявление");
 
             // 6) Автор не состоит в группе (нет заявки accepted)
-            if (await db.Applications.AnyAsync(x =>
-                    x.ApplicantId == currentUserId && x.Status == "accepted", ct))
-                throw new ConflictException("already_in_group",
-                    "Вы состоите в группе и не можете активировать объявление");
+            var hasAcceptedApplication = await db.Applications.AnyAsync(x =>
+                x.ApplicantId == currentUserId && x.Status == "accepted", ct);
+            AnnouncementRules.EnsureAuthorNotInAcceptedGroup(hasAcceptedApplication);
 
             // 7) Возраст автора против min_age категории
             var minAge = await db.AgeCategories
@@ -632,9 +620,7 @@ public class AnnouncementService(AppDbContext db, TimeProvider time)
             throw new ForbiddenException("forbidden", "Удалить объявление может только автор");
 
         // 3) Удалять можно только закрытое объявление
-        if (a.Status != Closed)
-            throw new ConflictException("invalid_status_transition",
-                "Удалить можно только закрытое объявление");
+        AnnouncementRules.EnsureCanDelete(a.Status);
 
         // 4) Удаляем; заявки, сообщения и языки удалит БД каскадом
         db.Announcements.Remove(a);
