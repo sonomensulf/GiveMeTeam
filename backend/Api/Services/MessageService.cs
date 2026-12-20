@@ -6,7 +6,6 @@ public class MessageService(AppDbContext db, TimeProvider time)
 {
     private const int DefaultLimit = 20;
     private const int MaxLimit = 100;
-    private const int MaxBodyLength = 2000;
 
     public async Task<MessageListResponse> ListAsync(
         long announcementId, long currentUserId, MessageListFilter f, CancellationToken ct)
@@ -38,13 +37,10 @@ public class MessageService(AppDbContext db, TimeProvider time)
                 x.AnnouncementId == announcementId
                 && x.ApplicantId == currentUserId
                 && x.Status == ApplicationStatus.Accepted, ct);
-        if (!hasAccess)
-            throw new ForbiddenException("forbidden",
-                "Чат доступен только автору объявления и принятым участникам");
+        MessageRules.EnsureHasChatAccess(hasAccess);
 
         // ── 4. Чат доступен, только пока объявление активно ──
-        if (!AnnouncementStatus.IsActive(announcement.Status))
-            throw new ConflictException("chat_closed", "Чат недоступен: объявление закрыто");
+        MessageRules.EnsureChatActive(announcement.Status);
 
         // ── 5. Базовый запрос: сообщения этого чата без удалённых ──
         var query = db.Messages
@@ -94,10 +90,7 @@ public class MessageService(AppDbContext db, TimeProvider time)
         long announcementId, long currentUserId, CreateMessageRequest r, CancellationToken ct)
     {
         // ── 1. Проверка данных без обращения к базе ──
-        if (string.IsNullOrWhiteSpace(r.Body))
-            throw new ValidationException("invalid_body", "Сообщение не может быть пустым");
-        if (r.Body.Length > MaxBodyLength)
-            throw new ValidationException("invalid_body", "Сообщение не длиннее 2000 символов");
+        MessageRules.EnsureBodyValid(r.Body);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -116,13 +109,10 @@ public class MessageService(AppDbContext db, TimeProvider time)
                 x.AnnouncementId == announcementId
                 && x.ApplicantId == currentUserId
                 && x.Status == ApplicationStatus.Accepted, ct);
-        if (!hasAccess)
-            throw new ForbiddenException("forbidden",
-                "Чат доступен только автору объявления и принятым участникам");
+        MessageRules.EnsureHasChatAccess(hasAccess);
 
         // 3) Чат доступен, только пока объявление активно
-        if (!AnnouncementStatus.IsActive(a.Status))
-            throw new ConflictException("chat_closed", "Чат недоступен: объявление закрыто");
+        MessageRules.EnsureChatActive(a.Status);
 
         // 4) Никнейм отправителя нужен для ответа
         var nickname = await db.Users
@@ -135,7 +125,7 @@ public class MessageService(AppDbContext db, TimeProvider time)
         {
             AnnouncementId = announcementId,
             SenderId = currentUserId,
-            Body = r.Body.Trim()
+            Body = r.Body!.Trim()
         };
         db.Messages.Add(entity);
         await db.SaveChangesAsync(ct);
@@ -182,17 +172,13 @@ public class MessageService(AppDbContext db, TimeProvider time)
                 x.AnnouncementId == a.Id
                 && x.ApplicantId == currentUserId
                 && x.Status == ApplicationStatus.Accepted, ct);
-        if (!isAuthor && !isSenderWithAccess)
-            throw new ForbiddenException("forbidden",
-                "Удалить сообщение может его отправитель или автор объявления");
+        MessageRules.EnsureCanDelete(isAuthor, isSenderWithAccess);
 
         // 4) Уже удалённое сообщение считаем несуществующим
-        if (message.DeletedAt is not null)
-            throw new NotFoundException("not_found", "Сообщение не найдено");
+        MessageRules.EnsureNotDeleted(message.DeletedAt);
 
         // 5) Чат доступен, только пока объявление активно
-        if (!AnnouncementStatus.IsActive(a.Status))
-            throw new ConflictException("chat_closed", "Чат недоступен: объявление закрыто");
+        MessageRules.EnsureChatActive(a.Status);
 
         // 6) Мягкое удаление
         message.DeletedAt = time.GetUtcNow();
