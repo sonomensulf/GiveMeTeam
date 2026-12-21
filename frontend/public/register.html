@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Регистрация | GiveMeTeam</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav" id="nav"><a href="index.html" class="logo">GiveMeTeam</a></nav>
+  <main class="container narrow">
+    <div id="page-message"></div>
+    <form class="panel" id="register-form" novalidate>
+      <h1>Регистрация</h1>
+      <label class="field">Никнейм<input name="nickname" maxlength="50" autocomplete="username"></label>
+      <label class="field">Электронная почта<input name="email" type="email" maxlength="255" autocomplete="email"></label>
+      <label class="field">Дата рождения<input name="birth_date" type="date"></label>
+      <label class="field">Пароль (от 8 символов, нужен спецсимвол)<input name="password" type="password" autocomplete="new-password"></label>
+      <label class="field">Повторите пароль<input name="password_repeat" type="password" autocomplete="new-password"></label>
+      <label class="field">Страна<select name="country_id" ></select></label>
+      <div id="form-message"></div>
+      <button>Зарегистрироваться</button>
+    </form>
+    <dialog id="quick-start">
+      <h2>Давай начнем поиск команды</h2>
+      <form id="quick-form">
+        <label class="field">Игра<select name="game_id" ></select></label>
+        <label class="field">Режим<select name="game_mode_id" disabled></select></label>
+        <label class="field">Опыт<select name="experience_level_id" ></select></label>
+        <div class="row"><button>Поиск</button><button type="button" class="secondary" id="quick-close">Закрыть</button></div>
+      </form>
+    </dialog>
+  </main>
+  <script type="module" src="js/pages/register.js"></script>
+</body>
+</html>

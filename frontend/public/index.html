@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поиск | GiveMeTeam</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav" id="nav"><a href="index.html" class="logo">GiveMeTeam</a></nav>
+  <main class="container">
+    <div id="page-message"></div>
+    <h1>Найди команду</h1>
+    <form class="panel" id="filters">
+      <div class="grid">
+        <label class="field">Игра<select name="game_id" ></select></label>
+        <label class="field">Режим<select name="game_mode_id" disabled></select></label>
+        <label class="field">Опыт<select name="experience_level_id" ></select></label>
+      </div>
+      <details id="more">
+        <summary>Дополнительные фильтры</summary>
+        <div class="grid">
+          <label class="field">Язык<select name="language_id" ></select></label>
+          <label class="field">Возрастная категория<select name="age_category_id" ></select></label>
+        </div>
+      </details>
+      <p><button type="button" class="secondary" id="reset">Сбросить фильтры</button></p>
+    </form>
+    <div class="grid" id="list"></div>
+    <p id="empty" hidden>По этим фильтрам объявлений нет.</p>
+    <div class="row" id="pager"></div>
+  </main>
+  <script type="module" src="js/pages/index.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Личный кабинет | GiveMeTeam</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav" id="nav"><a href="index.html" class="logo">GiveMeTeam</a></nav>
+  <main class="container">
+    <div id="page-message"></div>
+    <h1>Личный кабинет</h1>
+    <section class="panel">
+      <h2>Профиль</h2>
+      <p id="me-info"></p>
+      <p><a id="public-link" href="#">Мой публичный профиль</a></p>
+      <form id="profile-form" novalidate>
+        <label class="field">Электронная почта<input name="email" type="email"></label>
+        <label class="field">Страна<select name="country_id" ></select></label>
+        <div id="profile-message"></div>
+        <button>Сохранить</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Смена пароля</h2>
+      <form id="password-form" novalidate>
+        <label class="field">Текущий пароль<input name="current_password" type="password" autocomplete="current-password"></label>
+        <label class="field">Новый пароль<input name="new_password" type="password" autocomplete="new-password"></label>
+        <label class="field">Повторите новый пароль<input name="repeat" type="password" autocomplete="new-password"></label>
+        <div id="password-message"></div>
+        <button>Изменить пароль</button>
+      </form>
+    </section>
+    <section class="panel"><h2>Мои объявления</h2><div id="mine"></div></section>
+    <section class="panel"><h2>Мои заявки</h2><div id="sent"></div></section>
+    <section class="panel"><h2>Входящие заявки</h2><div id="incoming"></div></section>
+  </main>
+  <script type="module" src="js/pages/cabinet.js"></script>
+</body>
+</html>
