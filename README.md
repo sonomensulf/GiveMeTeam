@@ -1,68 +1,91 @@
 # GiveMeTeam
-teammate-finding service
 
+GiveMeTeam — веб-сервис для поиска игроков и формирования игровых команд.
 
-## Запуск SQL-скриптов
+## Архитектура
 
-SQL-скрипты необходимо выполнять в следующем порядке:
+Система состоит из статического веб-клиента, HTTP API и PostgreSQL. Frontend написан на HTML, CSS и JavaScript без отдельного сборщика. Nginx отдаёт страницы и проксирует запросы `/api/` в ASP.NET Core API. API реализует проверки доступа и бизнес-правила через сервисы, а Entity Framework Core и Npgsql обеспечивают работу с PostgreSQL. Вход хранится в защищённой HTTP-only cookie.
 
-1. `db/schema.sql` — создание структуры базы данных: таблиц, индексов, ограничений и триггеров.
-2. `db/seed_reference.sql` — заполнение справочников: игры, языки, игровые режимы, уровни опыта и возрастные категории.
-3. `db/seed_test.sql` — заполнение тестовыми данными: пользователи, объявления, заявки, сообщения и связи между таблицами.
+```mermaid
+flowchart LR
+    User[Пользователь в браузере]
+    Web[Frontend: HTML, CSS, JavaScript]
+    Nginx[Nginx: статика и reverse proxy]
+    API[ASP.NET Core API: endpoints и сервисы]
+    EF[Entity Framework Core / Npgsql]
+    DB[(PostgreSQL)]
 
-### Порядок выполнения
-
-Все команды выполняются из корневой папки проекта.
-
-#### 1. Запуск Docker-контейнера с PostgreSQL
-
-```powershell
-docker compose -f docker/docker-compose.yml up -d
+    User --> Web
+    Web --> Nginx
+    Nginx -->|страницы и ресурсы| Web
+    Web -->|HTTP /api/*, cookie auth| Nginx
+    Nginx -->|проксирование, удаление /api| API
+    API --> EF --> DB
 ```
 
-#### 2. Создание базы данных
+## Запуск проекта локально
 
-Создать тестовую базу данных, если она ещё не существует:
+### Требования
 
-```powershell
-docker compose -f docker/docker-compose.yml exec db psql -U postgres -c "CREATE DATABASE test_deploy;"
+- Docker с Docker Compose;
+- .NET SDK 10;
+- PostgreSQL запускается в Docker Compose.
+
+### 1. Запустить PostgreSQL и frontend
+
+Перед запуском Compose задайте пароль в окружении текущего терминала:
+
+```bash
+# PowerShell
+$env:DB_PASSWORD = "local-dev-password"
+
+# Bash
+export DB_PASSWORD="local-dev-password"
 ```
 
-#### 3. Копирование SQL-скриптов в контейнер
+Затем из корня репозитория запустите PostgreSQL и frontend:
 
-```powershell
-docker compose -f docker/docker-compose.yml cp db/schema.sql db:/tmp/schema.sql
-docker compose -f docker/docker-compose.yml cp db/seed_reference.sql db:/tmp/seed_reference.sql
-docker compose -f docker/docker-compose.yml cp db/seed_test.sql db:/tmp/seed_test.sql
+```bash
+docker compose -f docker/docker-compose.yml up -d db web
 ```
 
-#### 4. Выполнение SQL-скриптов
+Frontend будет доступен по адресу [http://localhost:8080](http://localhost:8080). Контейнер базы данных публикует порт `5432`; Compose использует базу `givemeteam`, пользователя `postgres` и пароль из переменной `DB_PASSWORD`.
 
-Скрипты выполняются строго последовательно:
+### 2. Настроить подключение API к базе
 
-**Создание схемы базы данных:**
+API запускается локально на хосте и слушает порт `5080`, куда Nginx пересылает `/api/`. Из корня репозитория настройте строку подключения и примените миграции:
 
-```powershell
-docker compose -f docker/docker-compose.yml exec db psql -U postgres -d test_deploy -f /tmp/schema.sql
+```bash
+dotnet user-secrets --project backend/Api/Api.csproj init
+dotnet user-secrets --project backend/Api/Api.csproj set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=givemeteam;Username=postgres;Password=local-dev-password"
+dotnet ef database update --project backend/Data/Data.csproj --startup-project backend/Api/Api.csproj
 ```
 
-**Заполнение справочников:**
+Если `dotnet ef` отсутствует, установите инструмент EF Core CLI (`dotnet tool install --global dotnet-ef`). В строке подключения укажите тот же пароль, что и в `DB_PASSWORD`.
 
-```powershell
-docker compose -f docker/docker-compose.yml exec db psql -U postgres -d test_deploy -f /tmp/seed_reference.sql
+### 3. Запустить API
+
+```bash
+dotnet run --project backend/Api/Api.csproj --urls http://localhost:5080
 ```
 
-**Загрузка тестовых данных:**
+Откройте [http://localhost:8080](http://localhost:8080). Для интерактивной документации API в режиме Development откройте [http://localhost:5080/swagger](http://localhost:5080/swagger). Спецификация OpenAPI доступна по адресу `http://localhost:5080/openapi/v1.json`.
 
-```powershell
-docker compose -f docker/docker-compose.yml exec db psql -U postgres -d test_deploy -f /tmp/seed_test.sql
+Остановить контейнеры можно командой:
+
+```bash
+docker compose -f docker/docker-compose.yml down
 ```
 
+Чтобы также удалить локальные данные PostgreSQL, добавьте `-v` к `down`.
 
-### Примечания
+## Документация
 
-- Скрипты необходимо выполнять строго в указанном порядке.
-- Скрипты `seed_reference.sql` и `seed_test.sql` предназначены для первоначального заполнения пустой базы данных.
-- Повторное выполнение скриптов заполнения без предварительной очистки базы данных может привести к ошибкам уникальности записей.
-- База данных `test_deploy` используется для проверки корректности развёртывания и загрузки данных.
-- Для развёртывания в основной базе данных `givemeteam` необходимо заменить `test_deploy` на `givemeteam` в командах подключения и выполнения SQL-скриптов.
+- [ER-диаграмма (Draw.io)](docs/ER_diagram.drawio)
+- [Документация API (Swagger UI, Development)](http://localhost:5080/swagger)
+- [Спецификация API OpenAPI (Development)](http://localhost:5080/openapi/v1.json)
+- [Техническое задание XML со встроенным DTD](docs/technical_specification.xml)
+- [Техническое задание Markdown](docs/technical_specification.md)
+- [User Stories](docs/user_stories.md)
+- [Инструкция по использованию UI](docs/UI/UI.md)
+- [Описание транзакций](docs/transactions.md)
