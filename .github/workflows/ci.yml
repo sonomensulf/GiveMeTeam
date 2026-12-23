@@ -48,3 +48,24 @@ jobs:
 
       - name: Build Docker images
         run: docker compose -f docker/docker-compose.yml build
+  deploy:
+    name: Deploy to my PC
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Deploy with Docker Compose
+        shell: powershell
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          docker compose -f docker/docker-compose.yml up -d --build
+
+      - name: Check containers
+        shell: powershell
+        run: |
+          docker compose -f docker/docker-compose.yml ps
