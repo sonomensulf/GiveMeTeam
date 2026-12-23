@@ -23,6 +23,30 @@ flowchart LR
     API --> EF --> DB
 ```
 
+## диаграмма CI/CD и развёртывания
+
+```mermaid
+flowchart TD
+    A["Разработчик"] -->|"git push"| B["GitHub Repository"]
+
+    B -->|"Push / Pull Request"| C["GitHub Actions CI"]
+
+    C --> D["Restore .NET dependencies"]
+    D --> E["Build Backend"]
+    E --> F["Run Backend Tests"]
+
+    F -->|"Успешно"| G["Готовность к развёртыванию"]
+    F -->|"Ошибка"| H["CI Failed"]
+
+    G --> I["Docker Compose"]
+    I --> J["Frontend: Nginx"]
+    I --> K["Backend: ASP.NET Core"]
+    I --> L["PostgreSQL"]
+
+    J -->|"API requests"| K
+    K -->|"SQL queries"| L
+```
+
 ## Запуск проекта локально
 
 ### Требования
