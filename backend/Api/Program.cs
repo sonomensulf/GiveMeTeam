@@ -75,3 +75,5 @@ app.MapApplicationEndpoints();
 app.MapMessageEndpoints();
 
 app.Run();
+
+public partial class Program { }
