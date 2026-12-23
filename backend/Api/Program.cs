@@ -46,6 +46,14 @@ builder.Services.AddScoped<MessageService>();
 
 var app = builder.Build();
 
+// В Docker: при старте применяем миграции (схема, триггеры, справочники)
+if (app.Configuration.GetValue<bool>("RunMigrations"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
