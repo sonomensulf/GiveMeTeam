@@ -27,81 +27,34 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A["Разработчик"] -->|"git push"| B["GitHub Repository"]
-
-    B -->|"Push / Pull Request"| C["GitHub Actions CI"]
-
-    C --> D["Restore .NET dependencies"]
-    D --> E["Build Backend"]
-    E --> F["Run Backend Tests"]
-
-    F -->|"Успешно"| G["Готовность к развёртыванию"]
-    F -->|"Ошибка"| H["CI Failed"]
-
-    G --> I["Docker Compose"]
-    I --> J["Frontend: Nginx"]
-    I --> K["Backend: ASP.NET Core"]
-    I --> L["PostgreSQL"]
-
-    J -->|"API requests"| K
-    K -->|"SQL queries"| L
+    A[Разработчик] -->|git push| B[GitHub]
+    B --> C[GitHub Actions]
+    C --> D[Сборка и тесты backend]
+    D --> E[Тесты frontend]
+    E --> F[Сборка Docker-образов]
+    F -->|push в main| G[CD: self-hosted runner на моём ПК]
+    G --> H[Docker Compose]
+    H --> I[web: Nginx]
+    H --> J[api: ASP.NET Core]
+    H --> K[db: PostgreSQL]
+    I --> J --> K
 ```
 
 ## Запуск проекта локально
 
-### Требования
+Нужен только Docker с Docker Compose. Команды выполняются из корня репозитория (PowerShell):
 
-- Docker с Docker Compose;
-- .NET SDK 10;
-- PostgreSQL запускается в Docker Compose.
-
-### 1. Запустить PostgreSQL и frontend
-
-Перед запуском Compose задайте пароль в окружении текущего терминала:
-
-```bash
-# PowerShell
+```powershell
 $env:DB_PASSWORD = "local-dev-password"
-
-# Bash
-export DB_PASSWORD="local-dev-password"
+$env:ASPNETCORE_ENVIRONMENT = "Development"   # включает Swagger
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-Затем из корня репозитория запустите PostgreSQL и frontend:
+- Сайт: http://localhost:8080
+- Документация API (Swagger): http://localhost:5080/swagger
 
-```bash
-docker compose -f docker/docker-compose.yml up -d db web
-```
-
-Frontend будет доступен по адресу [http://localhost:8080](http://localhost:8080). Контейнер базы данных публикует порт `5432`; Compose использует базу `givemeteam`, пользователя `postgres` и пароль из переменной `DB_PASSWORD`.
-
-### 2. Настроить подключение API к базе
-
-API запускается локально на хосте и слушает порт `5080`, куда Nginx пересылает `/api/`. Из корня репозитория настройте строку подключения и примените миграции:
-
-```bash
-dotnet user-secrets --project backend/Api/Api.csproj init
-dotnet user-secrets --project backend/Api/Api.csproj set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=givemeteam;Username=postgres;Password=local-dev-password"
-dotnet ef database update --project backend/Data/Data.csproj --startup-project backend/Api/Api.csproj
-```
-
-Если `dotnet ef` отсутствует, установите инструмент EF Core CLI (`dotnet tool install --global dotnet-ef`). В строке подключения укажите тот же пароль, что и в `DB_PASSWORD`.
-
-### 3. Запустить API
-
-```bash
-dotnet run --project backend/Api/Api.csproj --urls http://localhost:5080
-```
-
-Откройте [http://localhost:8080](http://localhost:8080). Для интерактивной документации API в режиме Development откройте [http://localhost:5080/swagger](http://localhost:5080/swagger). Спецификация OpenAPI доступна по адресу `http://localhost:5080/openapi/v1.json`.
-
-Остановить контейнеры можно командой:
-
-```bash
-docker compose -f docker/docker-compose.yml down
-```
-
-Чтобы также удалить локальные данные PostgreSQL, добавьте `-v` к `down`.
+Миграции применяются автоматически при старте API.
+Остановка: `docker compose -f docker/docker-compose.yml down`
 
 ## Документация
 
